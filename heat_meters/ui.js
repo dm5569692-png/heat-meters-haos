@@ -29,12 +29,11 @@ async function waitForReadings(first, status) {
     const response = await fetch(window.location.href);
     if (!response.ok) throw new Error(result.message + ". Обновите страницу для просмотра.");
     const updated = new DOMParser().parseFromString(await response.text(), "text/html");
-    const oldTable = document.querySelector(".table-wrap");
-    const newTable = updated.querySelector(".table-wrap");
-    if (oldTable && newTable) {
-      oldTable.replaceWith(newTable);
-      bindForms(newTable);
-    }
+    const previous = document.getElementById("meter-results");
+    const results = updated.getElementById("meter-results");
+    if (!previous || !results) throw new Error(result.message + ". Обновите страницу для просмотра.");
+    previous.replaceWith(results);
+    bindForms(results);
   }
   showStatus(status, result.message, result.state === "error");
 }
@@ -88,6 +87,16 @@ function bindForms(container) {
 }
 
 bindForms(document);
+
+document.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-dialog]");
+  if (trigger) {
+    const dialog = document.getElementById(trigger.dataset.dialog);
+    if (dialog instanceof HTMLDialogElement) dialog.showModal();
+  }
+  const close = event.target.closest("[data-close-dialog]");
+  if (close) close.closest("dialog")?.close();
+});
 
 document.querySelectorAll("[data-copy]").forEach((button) => {
   button.addEventListener("click", async () => {

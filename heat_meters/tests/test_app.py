@@ -293,7 +293,7 @@ class AppTests(unittest.TestCase):
             self.assertIsNone(meter["value"])
             self.assertIn("УС 1, УС 2", meter["status"])
 
-    def test_deleted_meter_is_skipped_until_manually_added(self):
+    def test_manual_refresh_rediscovers_deleted_meter_in_empty_registry(self):
         state = State(self.store, poller=self.poller())
         with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
             Server(("127.0.0.1", 0), state, "127.0.0.1")
@@ -314,7 +314,23 @@ class AppTests(unittest.TestCase):
             self.addCleanup(restarted.pool.shutdown)
             self.assertTrue(restarted.tick())
             self.assertEqual([], self.store.meters())
-
+            code, page = browser.request("/meters")
+            self.assertEqual(200, code)
+            self.assertIn(b'id="meter-results"', page)
+            self.assertIn(b'class="empty"', page)
+            json_headers = {"Accept": "application/json"}
+            self.assertEqual(202, browser.request("/refresh-meters", {}, json_headers)[0])
+            for _ in range(60):
+                _, data = browser.request("/refresh-status", headers=json_headers)
+                result = json.loads(data)
+                if result["state"] != "running":
+                    break
+                time.sleep(.025)
+            self.assertEqual("done", result["state"])
+            rediscovered, = self.store.meters()
+            self.assertEqual("", rediscovered["apartment"])
+            self.assertEqual("0.624634566", rediscovered["value"])
+            self.assertEqual(303, browser.request("/delete-meter", {"serial": serial})[0])
             fields = {"serial": serial, "apartment": "51", "active": "1"}
             self.assertEqual(303, browser.request("/save-meter", fields)[0])
             self.assertTrue(restarted.tick(force=True))
@@ -334,6 +350,11 @@ class AppTests(unittest.TestCase):
             code, page = browser.request("/controllers")
             self.assertEqual(200, code)
             self.assertIn(b'action="delete-controller"', page)
+            table_header = page.split(b"<thead>", 1)[1].split(b"</thead>", 1)[0]
+            self.assertNotIn("Логин".encode(), table_header)
+            self.assertNotIn("Пароль".encode(), table_header)
+            self.assertIn(b'name="login"', page)
+            self.assertIn(b'name="password"', page)
             self.assertEqual(303, browser.request("/delete-controller", {"id": before["controller_id"]})[0])
             with self.store.open() as db:
                 self.assertEqual([], self.store.controllers(db))

@@ -39,7 +39,9 @@ class Poller:
             registry = db.execute("SELECT serial, active FROM meters").fetchall()
             wanted = {row["serial"] for row in registry if row["active"]}
             excluded = {row["serial"] for row in registry if not row["active"]}
-            excluded.update(row[0] for row in db.execute("SELECT serial FROM deleted_meters"))
+            deleted = {row[0] for row in db.execute("SELECT serial FROM deleted_meters")}
+        restore = deleted if refresh else set()
+        excluded |= deleted - restore
         for key in set(self.deadlines) - set(active):
             self.deadlines.pop(key)
             self.known.pop(key, None)
@@ -71,14 +73,15 @@ class Poller:
                 synced = None if observation.failure else datetime.now(timezone.utc).isoformat()
                 db.execute("UPDATE controllers SET status=?, last_sync=COALESCE(?, last_sync) WHERE id=?",
                            (observation.failure or "ОК", synced, key))
-            self.update_meters(db, current, fresh, wanted, excluded)
+            self.update_meters(db, current, fresh, wanted, excluded, restore)
         return True
 
-    def update_meters(self, db, current, fresh, wanted, excluded):
+    def update_meters(self, db, current, fresh, wanted, excluded, restore):
         deleted = {row[0] for row in db.execute("SELECT serial FROM deleted_meters")}
+        still_excluded = deleted - restore
         discovered = {
             serial for observation in fresh.values() if not observation.failure for serial in observation.serials
-        } - wanted - excluded - deleted
+        } - wanted - excluded - still_excluded
         wanted = wanted | discovered
         owners = {}
         for key, observation in self.known.items():
@@ -90,6 +93,7 @@ class Poller:
             db.execute(
                 "INSERT INTO meters(serial, apartment, active, controller_id, passport_number) VALUES(?, '', 1, ?, ?) "
                 "ON CONFLICT(serial) DO NOTHING", (serial, controller_id, passport_number(serial)))
+        db.executemany("DELETE FROM deleted_meters WHERE serial=?", ((serial,) for serial in discovered & restore))
         complete = all(key in self.known and not self.known[key].failure for key in current)
         for row in db.execute("SELECT serial, controller_id, measured FROM meters WHERE active=1").fetchall():
             serial = row["serial"]
