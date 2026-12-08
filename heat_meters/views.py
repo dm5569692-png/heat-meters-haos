@@ -199,7 +199,8 @@ def controller_form(csrf, row=None):
     if has_password:
         inputs += toggle("Очистить пароль", "clear_password", False)
     inputs += toggle("Опрос активен", "active", current["active"])
-    inputs += field("Интервал, мин", "interval", current["interval"], "number", "required min=1 max=525600")
+    inputs += field("Интервал, мин", "interval", current["interval"], "number", "required min=0 max=525600",
+                    "0 — опрос только по кнопке «Обновить данные»")
     actions = ('<div class="actions form-actions">' + button() +
                '<button class="secondary" formaction="check-controller" formnovalidate>'
                'Проверить авторизацию</button></div>')
@@ -215,7 +216,8 @@ def controllers(records, csrf):
                                f'Удалить контролер «{controller["name"]}»?',
                                "Опрос прекратится. Счётчики и их последние показания сохранятся.")
         last_sync = display_time(controller["last_sync"]) or "—"
-        controls = (activity_cell(controller["active"]) + f'<td>{controller["interval"]}</td><td>{e(last_sync)}</td>'
+        interval = "0 · Вручную" if controller["active"] and controller["interval"] == 0 else str(controller["interval"])
+        controls = (activity_cell(controller["active"]) + f'<td>{interval}</td><td>{e(last_sync)}</td>'
                     + status_cell(controller["status"]) + row_actions(edit_id, remove_id, edit, remove))
         data.append(row_html((controller["name"], controller["url"]), controls))
     columns = ("Наименование", "IP-адрес с портом", "Опрос активен",

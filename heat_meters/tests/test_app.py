@@ -202,6 +202,35 @@ class AppTests(unittest.TestCase):
             self.assertIn("Проверьте логин и пароль", result.failure)
             self.assertFalse(result.readings)
 
+    def test_zero_interval_skips_scheduled_poll_but_allows_manual_refresh(self):
+        state = State(self.store, poller=self.poller())
+        self.add_meter()
+        with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
+            Server(("127.0.0.1", 0), state, "127.0.0.1")
+        ) as ingress:
+            browser = Browser(ingress)
+            self.assertEqual(200, browser.request("/controllers")[0])
+            fields = {"name": "УС 1", "url": f"http://127.0.0.1:{controller.server_port}",
+                      "active": "1", "interval": "0"}
+            self.assertEqual(303, browser.request("/save-controller", fields)[0])
+            _, page = browser.request("/controllers")
+            self.assertIn("0 · Вручную".encode(), page)
+            self.assertFalse(state.poller.tick())
+            self.assertIsNone(self.store.meters()[0]["value"])
+
+            headers = {"Accept": "application/json"}
+            self.assertEqual(202, browser.request("/refresh-meters", {}, headers)[0])
+            for _ in range(60):
+                _, data = browser.request("/refresh-status", headers=headers)
+                result = json.loads(data)
+                if result["state"] != "running":
+                    break
+                time.sleep(.025)
+            self.assertEqual("done", result["state"])
+            self.assertEqual(1, controller.refreshes)
+            self.assertEqual("0.624634566", self.store.meters()[0]["value"])
+            self.assertFalse(state.poller.tick())
+
     def test_user_manual_refresh_and_controller_diagnostic(self):
         self.add_meter()
         state = State(self.store, poller=self.poller())

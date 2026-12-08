@@ -51,6 +51,8 @@ class Poller:
             saved_revision, due = self.deadlines.get(key, (-1, 0))
             if saved_revision != controller["revision"]:
                 self.known.pop(key, None)
+            if not force and controller["interval"] == 0:
+                continue
             if force or saved_revision != controller["revision"] or now >= due:
                 previous = self.known[key].serials if key in self.known else ()
                 pending[key] = self.pool.submit(self.client(controller).scan, wanted, previous, refresh,

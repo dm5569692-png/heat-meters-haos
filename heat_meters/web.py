@@ -380,7 +380,8 @@ class Handler(BaseHTTPRequestHandler):
         name, login = (form.get(key, "").strip() for key in ("name", "login"))
         target = endpoint(form.get("url", "").strip())
         require(0 < len(name) <= 120 and name.isprintable(), "Введите наименование контролера")
-        interval = number(form.get("interval", ""), 1, 525600, "Интервал должен быть положительным числом минут")
+        interval = number(form.get("interval", ""), 0, 525600,
+                          "Введите целое число от 0 до 525600 минут", "interval")
         password = form.get("password", "")
         require(len(login) <= 256 and len(password) <= 256, "Слишком длинные учётные данные")
         active = int("active" in form)
