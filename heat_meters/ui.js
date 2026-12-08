@@ -1,5 +1,7 @@
 "use strict";
 
+let refreshNoticeTimer;
+
 async function requestJson(url, options = {}) {
   const response = await fetch(url, { ...options, headers: { Accept: "application/json" } });
   if (!response.headers.get("Content-Type")?.includes("application/json")) {
@@ -10,17 +12,24 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
-function showStatus(status, message, error = false) {
+function showStatus(status, message, error = false, running = false) {
   status.hidden = !message;
   status.classList.toggle("failure", error);
-  status.textContent = message;
-  if (message) status.scrollIntoView({ block: "nearest" });
+  if (status.textContent !== message) status.textContent = message;
+  if (status.closest(".refresh")) {
+    clearTimeout(refreshNoticeTimer);
+    if (message && !running) {
+      refreshNoticeTimer = setTimeout(() => { status.hidden = true; }, 5000);
+    }
+  } else if (message) {
+    status.scrollIntoView({ block: "nearest" });
+  }
 }
 
 async function waitForReadings(first, status) {
   let result = first;
   while (result.state === "running") {
-    showStatus(status, result.message);
+    showStatus(status, result.message, false, true);
     await new Promise((resolve) => setTimeout(resolve, 1200));
     result = await requestJson("refresh-status");
   }
@@ -87,6 +96,13 @@ function bindForms(container) {
 }
 
 bindForms(document);
+
+const meterSearch = document.querySelector(".filters input[type=search]");
+if (meterSearch?.value) {
+  meterSearch.addEventListener("input", () => {
+    if (!meterSearch.value) meterSearch.form.requestSubmit();
+  });
+}
 
 document.addEventListener("click", (event) => {
   const trigger = event.target.closest("[data-dialog]");

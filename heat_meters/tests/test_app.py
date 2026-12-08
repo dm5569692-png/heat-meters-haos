@@ -247,6 +247,7 @@ class AppTests(unittest.TestCase):
                     break
                 time.sleep(.025)
             self.assertEqual("done", json.loads(data)["state"])
+            self.assertEqual("Показания обновлены", json.loads(data)["message"])
             self.assertEqual(1, controller.refreshes)
             self.assertEqual("2026-12-08T10:09:24+00:00", self.store.meters()[0]["measured"])
 
@@ -430,6 +431,8 @@ class AppTests(unittest.TestCase):
             self.assertNotIn(b"00002", page)
             self.assertNotIn(b"save-meter", page)
             self.assertNotIn(b"delete-meter", page)
+            self.assertNotIn(b"<nav ", page)
+            self.assertIn(b'action="logout"', page)
             self.assertEqual(403, user.request("/settings")[0])
             self.assertEqual(403, user.request("/controllers")[0])
             self.assertEqual(403, user.request("/save-meter", {"serial": "88", "apartment": "1"})[0])
@@ -448,6 +451,7 @@ class AppTests(unittest.TestCase):
             self.assertEqual(303, external_admin.request("/login", {"login": "admin", "password": "admin-fixture"})[0])
             code, page = external_admin.request("/settings")
             self.assertEqual(200, code)
+            self.assertIn(b"<nav ", page)
             self.assertNotIn(b"admin-fixture", page)
             self.assertEqual(303, admin.request("/save-settings", settings | {"admin_password": "",
                                                                               "user_password": "new-user-password"})[0])

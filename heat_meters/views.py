@@ -124,9 +124,7 @@ def row_html(cells, controls=""):
 
 
 def page(body, selected, role, logout_csrf):
-    tabs = [("meters", "Счётчики")] if role else []
-    if role == "admin":
-        tabs.extend((("controllers", "Контролеры"), ("settings", "Настройки")))
+    tabs = (("meters", "Счётчики"), ("controllers", "Контролеры"), ("settings", "Настройки")) if role == "admin" else ()
     links = "".join(f'<a href="{key}"{" aria-current=page" if key == selected else ""}>{icon(key)}{label}</a>'
                     for key, label in tabs)
     nav = f'<div class="nav-bar"><nav aria-label="Разделы">{links}</nav></div>' if links else ""

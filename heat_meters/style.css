@@ -205,7 +205,17 @@ small, .muted { color: var(--muted); font-weight: 400; }
 .notice { padding: 12px; border-left: 4px solid var(--teal); background: #e1efef; }
 .form-status { color: #145844; background: #e4f4ee; padding: 8px 12px; border-radius: 6px; margin: 8px 0 0; }
 .form-status.failure { color: #8c2525; background: #fce4e4; }
-.refresh .form-status { max-width: 255px; }
+.refresh .form-status {
+  position: fixed;
+  z-index: 10;
+  inset-inline-end: var(--gutter);
+  inset-block-end: 20px;
+  max-width: min(390px, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 11px 15px;
+  border: 1px solid currentColor;
+  box-shadow: 0 4px 16px #132a3920;
+}
 [aria-invalid=true] { border-color: #b64343; }
 input[type=password]::placeholder { color: #475f68; opacity: 1; letter-spacing: .12em; }
 .login { max-width: 400px; margin: 6vh auto; padding: 20px; }

@@ -109,8 +109,15 @@ class State:
             if self.poller.tick(force=True, refresh=True):
                 rows = self.store.meters(active_only=True)
                 ok = sum(row["status"] == "ОК" for row in rows)
-                self.refresh_status = {"state": "done",
-                                       "message": f"Обновлено: {ok} из {len(rows)} счётчиков"}
+                if not rows:
+                    message = "Контролеры не вернули счётчики"
+                elif ok == len(rows):
+                    message = "Показания обновлены"
+                elif ok:
+                    message = f"Показания обновлены частично ({ok}/{len(rows)})"
+                else:
+                    message = "Показания не обновились. Проверьте статусы счётчиков"
+                self.refresh_status = {"state": "done", "message": message}
             else:
                 self.refresh_status = {"state": "error",
                                        "message": "Опрос пропущен. Проверьте активность и настройки контролеров"}
