@@ -1,0 +1,19 @@
+{
+  "count": 1,
+  "max": 250,
+  "free": 1,
+  "last": 0,
+  "off": 0,
+  "from": 0,
+  "list": [
+    {
+      "index": 0,
+      "type": 13,
+      "model": "XYM",
+      "sn": "25123456",
+      "mclass": "Heat meter (Gcal)",
+      "total": 0.624634566,
+      "total1": 0
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light;
+  font: 15px/1.5 system-ui, sans-serif;
+  color: #17282f;
+  background: #f5f7f8;
+  --teal: #087b77;
+  --border: #d2dce0;
+  --muted: #4a6067;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #263640; color: white; }
+.header-inner {
+  max-width: 1540px; min-height: 66px; margin: auto; padding: 12px clamp(16px, 4vw, 48px);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px;
+}
+header strong { font-size: 19px; }
+nav, .actions, .filters, .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+nav { flex: 1; }
+nav a { color: #edf5f5; text-decoration: none; padding: 7px 12px; border-radius: 6px; }
+nav a:hover, nav a[aria-current=page] { background: var(--teal); }
+main { max-width: 1540px; padding: 28px clamp(16px, 4vw, 48px) 48px; margin: auto; }
+h1 { margin: 0 0 20px; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; }
+h2 { font-size: 19px; margin: 0 0 16px; }
+a { color: var(--teal); }
+button, .button {
+  cursor: pointer; border: 1px solid transparent; border-radius: 6px; padding: 8px 13px;
+  font: inherit; font-weight: 650; color: white; background: var(--teal); text-decoration: none;
+}
+button:hover, .button:hover { filter: brightness(.91); }
+.secondary { color: #165758; background: white; border-color: #9fb9bb; }
+.light { background: #42565d; color: white; }
+:focus-visible { outline: 3px solid #309cce; outline-offset: 2px; }
+.toolbar { justify-content: space-between; align-items: end; margin-bottom: 18px; }
+.filters { align-items: end; }
+label { display: grid; gap: 5px; font-weight: 600; min-width: 0; }
+input, select, textarea {
+  width: 100%; padding: 7px 9px; font: inherit; font-weight: 400; color: inherit;
+  background: white; border: 1px solid #aebfc2; border-radius: 6px;
+}
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--teal); }
+.toggle { display: flex; gap: 8px; align-items: center; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px; align-items: start; }
+.fields button { justify-self: start; align-self: end; }
+.form-actions, .fields .form-status { grid-column: 1 / -1; }
+.card, .empty, .table-wrap {
+  background: white; border: 1px solid var(--border); border-radius: 9px;
+  box-shadow: 0 1px 3px #162c3410;
+}
+.card, .empty { padding: 18px; margin: 0 0 16px; }
+.card .actions { margin-top: 16px; }
+.table-wrap { overflow-x: auto; margin-bottom: 16px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 11px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+th { background: #e9eef1; font-size: 14px; }
+tbody tr:nth-child(even) { background: #f7fafb; }
+tr:last-child td { border-bottom: 0; }
+.badge { display: inline-block; border-radius: 5px; padding: 2px 6px; font-size: 13px; font-weight: 650; }
+.ok { color: #185636; background: #d8f3e5; }
+.issue { color: #8c2525; background: #fce4e4; }
+.neutral { color: #375057; background: #e8eff0; }
+.editor { margin-bottom: 16px; }
+.editor .card, .inline .fields { margin-top: 12px; }
+.editor summary { display: inline-block; }
+.editor summary::-webkit-details-marker { display: none; }
+.external-address { overflow-wrap: anywhere; }
+input[readonly] { background: #edf2f3; }
+.inline[open] { min-width: min(280px, 65vw); }
+summary { cursor: pointer; color: #116360; font-weight: 650; }
+small, .muted { color: var(--muted); font-weight: 400; }
+.notice { padding: 12px; border-left: 4px solid var(--teal); background: #e1efef; }
+.settings-form > button { display: block; margin-left: auto; }
+.form-status { color: #145844; background: #e4f4ee; padding: 8px 12px; border-radius: 6px; margin: 12px 0 0; }
+.form-status.failure { color: #8c2525; background: #fce4e4; }
+.refresh .form-status { max-width: 240px; margin: 6px 0 0; }
+button:disabled { opacity: .65; cursor: wait; }
+[aria-invalid=true] { border-color: #b64343; }
+input[type=password]::placeholder { color: #475f68; opacity: 1; letter-spacing: .12em; }
+.login { max-width: 400px; margin: 6vh auto; }
+.login h1 { font-size: 26px; }
+.stack { display: grid; gap: 14px; }
+.empty { color: var(--muted); }
+@media (max-width: 640px) {
+  nav { flex-basis: 100%; order: 2; }
+  .header-inner { justify-content: space-between; }
+  th, td { min-width: 105px; }
+}

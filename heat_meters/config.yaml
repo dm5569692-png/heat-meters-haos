@@ -1,0 +1,19 @@
+name: Счётчики тепла
+version: "1.0.3"
+slug: heat_meters
+description: Реестр теплосчётчиков, опрос uMeter и ежемесячный CSV
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:meter-gas
+panel_title: Счётчики тепла
+panel_admin: true
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: Самостоятельный вход в приложение
