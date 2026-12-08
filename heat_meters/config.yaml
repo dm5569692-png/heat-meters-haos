@@ -1,5 +1,5 @@
 name: Счётчики тепла
-version: "1.0.3"
+version: "1.0.4"
 slug: heat_meters
 description: Реестр теплосчётчиков, опрос uMeter и ежемесячный CSV
 arch:

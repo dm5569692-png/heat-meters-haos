@@ -185,6 +185,11 @@ def settings(config, delivery, csrf, message=""):
     external += field("Внешний URL", "external_url", config["external_url"], "url",
                       'placeholder="http://192.168.10.100:8080"',
                       "Укажите адрес и порт входа. Приложение добавит путь /meters.")
+    for label, key in (
+        ("Проверять адрес и порт запроса", "external_check_host"),
+        ("Требовать HTTPS для публичного URL", "external_require_https"),
+    ):
+        external += hidden(key, "0") + toggle(label, key, config[key])
     for role in ("admin", "user"):
         external += password_field(f"Пароль {role}", role + "_password", config[role + "_hash"])
     links = ('<p class="muted external-help">Кабинет открывается по пути <code>/meters</code>. '

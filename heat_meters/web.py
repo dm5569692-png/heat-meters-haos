@@ -43,7 +43,7 @@ def number(value, lower, upper, message, field=None):
     return int(value)
 
 
-def endpoint(value, external=False):
+def endpoint(value, external=False, require_https=True):
     try:
         parsed = urlsplit(value)
         paths = ("", "/", "/meters", "/meters/") if external else ("", "/")
@@ -51,9 +51,13 @@ def endpoint(value, external=False):
                 and "@" not in parsed.netloc and not re.search(r"[\s\\]", value)
                 and parsed.path in paths and not parsed.query and not parsed.fragment
                 and parsed.port != 0, "Укажите полный URL без пути")
-        if external and parsed.scheme == "http":
-            address = ipaddress.ip_address(parsed.hostname)
-            require(address.is_private and not address.is_unspecified, "Для публичного входа требуется HTTPS")
+        if external and require_https and parsed.scheme == "http":
+            try:
+                address = ipaddress.ip_address(parsed.hostname)
+            except ValueError:
+                raise Invalid("Для публичного входа требуется HTTPS", "external_url") from None
+            require(address.is_private and not address.is_unspecified, "Для публичного входа требуется HTTPS",
+                    "external_url")
         host = parsed.hostname.lower()
         if ":" in host:
             host = f"[{host}]"
@@ -63,7 +67,7 @@ def endpoint(value, external=False):
     except Invalid:
         raise
     except ValueError:
-        raise Invalid("Укажите корректный URL. Для публичного входа требуется HTTPS") from None
+        raise Invalid("Укажите корректный URL", "external_url" if external else "url") from None
 
 
 def emails(raw):
@@ -186,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
             authority = urlsplit(self.settings["external_url"]).netloc
             if not self.settings["external"]:
                 return self.error(403, "Включите внешний доступ в настройках «Счётчиков тепла» через Home Assistant")
-            if authority != self.headers.get("Host", "").lower():
+            if self.settings["external_check_host"] and authority != self.headers.get("Host", "").lower():
                 return self.error(403, "Адрес запроса отличается от «Внешнего URL». Проверьте адрес и порт")
             self.role = self.store.session(self.session)
 
@@ -390,8 +394,12 @@ class Handler(BaseHTTPRequestHandler):
             "to": emails(form.get("to", "")), "cc": emails(form.get("cc", "")),
             "mail_enabled": "mail_enabled" in form, "mail_time": clock,
             "mail_day": number(form.get("mail_day", ""), 1, 31, "Укажите день месяца от 1 до 31", "mail_day"),
-            "external": external, "external_url": endpoint(address, external=True) if address else "",
+            "external": external,
         }
+        for key in ("external_check_host", "external_require_https"):
+            if key in form:
+                require(form[key] in ("0", "1"), "Некорректное значение проверки внешнего доступа", key)
+                changes[key] = form[key] == "1"
         require(not changes["mail_enabled"] or (host and sender and changes["to"]),
                 "Для расписания заполните SMTP, отправителя и получателей")
         new_hashes = {}
@@ -404,6 +412,9 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("BEGIN IMMEDIATE")
             current = self.store.settings(db)
             updated = current | changes | new_hashes
+            updated["external_url"] = (
+                endpoint(address, external=True, require_https=updated["external_require_https"]) if address else ""
+            )
             smtp_password = form.get("smtp_password", "")
             if smtp_password or "clear_smtp_password" in form:
                 updated["smtp_password"] = "" if "clear_smtp_password" in form else smtp_password

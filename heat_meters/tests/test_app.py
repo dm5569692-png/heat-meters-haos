@@ -315,6 +315,43 @@ class AppTests(unittest.TestCase):
             self.assertEqual(303, user.request("/export.csv")[0])
             self.assertEqual(200, external_admin.request("/controllers")[0])
 
+    def test_external_host_and_https_checks_are_independent(self):
+        state = State(self.store)
+        with serving(Server(("127.0.0.1", 0), state)) as external, serving(
+            Server(("127.0.0.1", 0), state, "127.0.0.1")
+        ) as ingress:
+            admin = Browser(ingress)
+            visitor = Browser(external)
+            code, page = admin.request("/settings")
+            self.assertEqual(200, code)
+            for key in ("external_check_host", "external_require_https"):
+                self.assertIn(f'name="{key}" type="checkbox" value="1" checked'.encode(), page)
+            alternate = {"Host": "another.example.net:9010"}
+            public = {"Host": "meters.example.net:2144"}
+            settings = {
+                "external": "1", "external_url": f"http://127.0.0.1:{external.server_port}",
+                "admin_password": "admin-fixture", "user_password": "user-fixture",
+                "smtp_security": "starttls", "smtp_port": "587", "mail_day": "1", "mail_time": "08:00",
+            }
+            self.assertEqual(303, admin.request("/save-settings", settings)[0])
+            self.assertEqual(403, visitor.request("/login", headers=alternate)[0])
+            settings.update({"admin_password": "", "user_password": "", "external_check_host": "0"})
+            self.assertEqual(303, admin.request("/save-settings", settings)[0])
+            self.assertEqual(303, visitor.request("/meters", headers=alternate)[0])
+            self.assertEqual(200, visitor.request("/login", headers=alternate)[0])
+            self.assertEqual(303, visitor.request("/login", {"login": "user", "password": "user-fixture"}, alternate)[0])
+            self.assertEqual(200, visitor.request("/meters", headers=alternate)[0])
+
+            settings["external_url"] = "http://meters.example.net:2144"
+            self.assertEqual(400, admin.request("/save-settings", settings)[0])
+            settings.update({"external_check_host": "1", "external_require_https": "0"})
+            self.assertEqual(303, admin.request("/save-settings", settings)[0])
+            self.assertEqual(settings["external_url"], self.store.settings()["external_url"])
+            self.assertEqual(403, visitor.request("/login", headers=alternate)[0])
+            self.assertEqual(200, visitor.request("/login", headers=public)[0])
+            self.assertEqual(303, visitor.request("/login", {"login": "user", "password": "user-fixture"}, public)[0])
+            self.assertEqual(200, visitor.request("/meters", headers=public)[0])
+
     def test_ingress_checks_actual_peer(self):
         with serving(Server(("127.0.0.1", 0), State(self.store), "172.30.32.2")) as ingress:
             self.assertEqual(403, Browser(ingress).request("/settings", headers={"X-Forwarded-For": "172.30.32.2"})[0])
