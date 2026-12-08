@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS meters (
     serial TEXT PRIMARY KEY, apartment TEXT NOT NULL, active INTEGER NOT NULL,
     controller_id INTEGER, value TEXT, measured TEXT, status TEXT NOT NULL DEFAULT 'Ожидает опроса'
 );
+CREATE TABLE IF NOT EXISTS deleted_meters (serial TEXT PRIMARY KEY NOT NULL);
 CREATE TABLE IF NOT EXISTS controllers (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
     login TEXT NOT NULL, password TEXT NOT NULL, active INTEGER NOT NULL,

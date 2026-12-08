@@ -289,6 +289,57 @@ class AppTests(unittest.TestCase):
             self.assertIsNone(meter["value"])
             self.assertIn("УС 1, УС 2", meter["status"])
 
+    def test_deleted_meter_is_skipped_until_manually_added(self):
+        state = State(self.store, poller=self.poller())
+        with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
+            Server(("127.0.0.1", 0), state, "127.0.0.1")
+        ) as ingress:
+            self.add_controller(controller, "УС 1")
+            self.assertTrue(state.poller.tick())
+            serial = self.store.meters()[0]["serial"]
+            browser = Browser(ingress)
+            code, page = browser.request("/meters")
+            self.assertEqual(200, code)
+            self.assertIn(b'action="delete-meter"', page)
+            self.assertEqual(400, browser.request("/delete-meter", {"serial": serial, "csrf": "bad"})[0])
+            self.assertEqual(303, browser.request("/delete-meter", {"serial": serial})[0])
+            self.assertEqual([], self.store.meters())
+            self.assertNotIn(serial.encode(), self.store.csv_bytes())
+
+            restarted = Poller(Store(self.store.path))
+            self.addCleanup(restarted.pool.shutdown)
+            self.assertTrue(restarted.tick())
+            self.assertEqual([], self.store.meters())
+
+            fields = {"serial": serial, "apartment": "51", "active": "1"}
+            self.assertEqual(303, browser.request("/save-meter", fields)[0])
+            self.assertTrue(restarted.tick(force=True))
+            meter, = self.store.meters()
+            self.assertEqual(("51", "0.624634566"), (meter["apartment"], meter["value"]))
+
+    def test_deleting_controller_preserves_last_reading(self):
+        state = State(self.store, poller=self.poller())
+        with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
+            Server(("127.0.0.1", 0), state, "127.0.0.1")
+        ) as ingress:
+            self.add_controller(controller, "УС 1", "fixture")
+            controller.password = "fixture"
+            self.assertTrue(state.poller.tick())
+            before, = self.store.meters()
+            browser = Browser(ingress)
+            code, page = browser.request("/controllers")
+            self.assertEqual(200, code)
+            self.assertIn(b'action="delete-controller"', page)
+            self.assertEqual(303, browser.request("/delete-controller", {"id": before["controller_id"]})[0])
+            with self.store.open() as db:
+                self.assertEqual([], self.store.controllers(db))
+            self.assertFalse(state.poller.tick(force=True))
+            after, = self.store.meters()
+            self.assertEqual(before["value"], after["value"])
+            self.assertEqual(before["measured"], after["measured"])
+            self.assertIsNone(after["controller_id"])
+            self.assertEqual("Контролер удалён", after["status"])
+
     def test_multiple_controllers_and_duplicate(self):
         self.add_meter()
         self.add_meter("00007", "25")
@@ -353,9 +404,12 @@ class AppTests(unittest.TestCase):
             self.assertIn(b"00001", page)
             self.assertNotIn(b"00002", page)
             self.assertNotIn(b"save-meter", page)
+            self.assertNotIn(b"delete-meter", page)
             self.assertEqual(403, user.request("/settings")[0])
             self.assertEqual(403, user.request("/controllers")[0])
             self.assertEqual(403, user.request("/save-meter", {"serial": "88", "apartment": "1"})[0])
+            self.assertEqual(403, user.request("/delete-meter", {"serial": "00001"})[0])
+            self.assertEqual(403, user.request("/delete-controller", {"id": "1"})[0])
             code, export = user.request("/export.csv?q=00001")
             self.assertEqual(200, code)
             self.assertIn(b"00001;34", export)

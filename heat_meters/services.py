@@ -37,7 +37,8 @@ class Poller:
             active = {c["id"]: c for c in self.store.controllers(db) if c["active"]}
             registry = db.execute("SELECT serial, active FROM meters").fetchall()
             wanted = {row["serial"] for row in registry if row["active"]}
-            inactive = {row["serial"] for row in registry if not row["active"]}
+            excluded = {row["serial"] for row in registry if not row["active"]}
+            excluded.update(row[0] for row in db.execute("SELECT serial FROM deleted_meters"))
         for key in set(self.deadlines) - set(active):
             self.deadlines.pop(key)
             self.known.pop(key, None)
@@ -50,7 +51,7 @@ class Poller:
             if force or saved_revision != controller["revision"] or now >= due:
                 previous = self.known[key].serials if key in self.known else ()
                 pending[key] = self.pool.submit(self.client(controller).scan, wanted, previous, refresh,
-                                                inactive=inactive)
+                                                inactive=excluded)
         if not pending:
             return False
         fresh = {key: task.result() for key, task in pending.items()}
@@ -69,13 +70,14 @@ class Poller:
                 synced = None if observation.failure else datetime.now(timezone.utc).isoformat()
                 db.execute("UPDATE controllers SET status=?, last_sync=COALESCE(?, last_sync) WHERE id=?",
                            (observation.failure or "ОК", synced, key))
-            self.update_meters(db, current, fresh, wanted, inactive)
+            self.update_meters(db, current, fresh, wanted, excluded)
         return True
 
-    def update_meters(self, db, current, fresh, wanted, inactive):
+    def update_meters(self, db, current, fresh, wanted, excluded):
+        deleted = {row[0] for row in db.execute("SELECT serial FROM deleted_meters")}
         discovered = {
             serial for observation in fresh.values() if not observation.failure for serial in observation.serials
-        } - wanted - inactive
+        } - wanted - excluded - deleted
         wanted = wanted | discovered
         owners = {}
         for key, observation in self.known.items():

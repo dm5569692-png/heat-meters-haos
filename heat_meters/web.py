@@ -268,8 +268,14 @@ class Handler(BaseHTTPRequestHandler):
         if route == "save-meter":
             self.save_meter(form)
             return self.redirect("meters")
+        if route == "delete-meter":
+            self.delete_meter(form.get("serial", ""))
+            return self.redirect("meters")
         if route == "save-controller":
             self.save_controller(form)
+            return self.redirect("controllers")
+        if route == "delete-controller":
+            self.delete_controller(form.get("id", ""))
             return self.redirect("controllers")
         if route == "save-settings":
             self.save_settings(form)
@@ -329,11 +335,22 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("INSERT INTO meters(serial,apartment,active,passport_number) VALUES(?,?,?,?)",
                            (serial, apartment, active, passport_number(serial)))
             elif previous == serial:
-                db.execute("UPDATE meters SET apartment=?, active=? WHERE serial=?", (apartment, active, serial))
+                updated = db.execute("UPDATE meters SET apartment=?, active=? WHERE serial=?",
+                                     (apartment, active, serial))
+                require(updated.rowcount, "Счётчик не найден")
             else:
-                db.execute("UPDATE meters SET serial=?, passport_number=?, apartment=?, active=?, controller_id=NULL,"
-                           "value=NULL, measured=NULL, status='Ожидает опроса' WHERE serial=?",
-                           (serial, passport_number(serial), apartment, active, previous))
+                updated = db.execute(
+                    "UPDATE meters SET serial=?, passport_number=?, apartment=?, active=?, controller_id=NULL,"
+                    "value=NULL, measured=NULL, status='Ожидает опроса' WHERE serial=?",
+                    (serial, passport_number(serial), apartment, active, previous))
+                require(updated.rowcount, "Счётчик не найден")
+            db.execute("DELETE FROM deleted_meters WHERE serial=?", (serial,))
+
+    def delete_meter(self, serial):
+        with self.store.open() as db:
+            deleted = db.execute("DELETE FROM meters WHERE serial=?", (serial,))
+            require(deleted.rowcount, "Счётчик не найден")
+            db.execute("INSERT INTO deleted_meters(serial) VALUES(?) ON CONFLICT(serial) DO NOTHING", (serial,))
 
     def check_controller(self, form):
         target = endpoint(form.get("url", "").strip())
@@ -373,6 +390,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 db.execute("INSERT INTO controllers(name,url,login,password,active,interval) VALUES(?,?,?,?,?,?)",
                            (name, target, login, password, active, interval))
+
+    def delete_controller(self, controller_id):
+        with self.store.open() as db:
+            deleted = db.execute("DELETE FROM controllers WHERE id=?", (controller_id,))
+            require(deleted.rowcount, "Контролер не найден")
+            db.execute("UPDATE meters SET controller_id=NULL, status='Контролер удалён' WHERE controller_id=?",
+                       (controller_id,))
 
     def save_settings(self, form):
         host = form.get("smtp_host", "").strip()

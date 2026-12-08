@@ -54,6 +54,14 @@ def editor(id_, title, body):
             f'<div class="card">{body}</div></details>')
 
 
+def delete_control(action, csrf, identity, question, note):
+    key, value = identity
+    content = hidden(key, value) + f"<strong>{e(question)}</strong><p>{e(note)}</p>"
+    content += button("Подтвердить удаление", "danger")
+    return (f'<details class="inline deletion"><summary>Удалить</summary>'
+            f'{form(action, csrf, content, live=True)}</details>')
+
+
 def table(columns, rows, empty):
     if not rows:
         return f'<p class="empty">{e(empty)}</p>'
@@ -118,8 +126,11 @@ def meters(records, search, order, admin, csrf):
         cells = (*cells[:2], "Активен" if row["active"] else "Отключён", *cells[3:])
         controls = f'<td><span class="badge {style}">{e(status)}</span></td>'
         if admin:
+            remove = delete_control("delete-meter", csrf, ("serial", row["serial"]),
+                                    f'Удалить счётчик {row["serial"]}?',
+                                    "Показания будут удалены. Чтобы снова опрашивать счётчик, добавьте его вручную.")
             controls += (f'<td><details class="inline"><summary>Изменить</summary>'
-                         f'{meter_form(csrf, row)}</details></td>')
+                         f'{meter_form(csrf, row)}</details>{remove}</td>')
         data.append(row_html(cells[:-1], controls))
     add = editor("add-meter", "Добавить счётчик", meter_form(csrf)) if admin else ""
     columns = COLUMNS + (("Действия",) if admin else ())
@@ -151,8 +162,11 @@ def controllers(records, csrf):
         cells = (controller["name"], controller["url"], controller["login"],
                  "***" if controller["password"] else "", "Да" if controller["active"] else "Нет",
                  controller["interval"], display_time(controller["last_sync"]), controller["status"])
+        remove = delete_control("delete-controller", csrf, ("id", controller["id"]),
+                                f'Удалить контролер «{controller["name"]}»?',
+                                "Опрос этого контролера прекратится. Счётчики и их последние показания сохранятся.")
         controls = (f'<td><details class="inline"><summary>Изменить</summary>'
-                    f'{controller_form(csrf, controller)}</details></td>')
+                    f'{controller_form(csrf, controller)}</details>{remove}</td>')
         data.append(row_html(cells, controls))
     columns = ("Наименование", "IP-адрес с портом", "Логин", "Пароль", "Опрос активен",
                "Интервал, мин", "Последняя синхронизация (МСК)", "Состояние", "Действия")

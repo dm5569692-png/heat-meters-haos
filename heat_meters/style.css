@@ -66,6 +66,10 @@ tr:last-child td { border-bottom: 0; }
 .external-address { overflow-wrap: anywhere; }
 input[readonly] { background: #edf2f3; }
 .inline[open] { min-width: min(280px, 65vw); }
+.deletion { margin-top: 6px; }
+.deletion summary { color: #a33038; }
+.deletion form { margin-top: 10px; }
+.danger { background: #a33038; color: white; }
 summary { cursor: pointer; color: #116360; font-weight: 650; }
 small, .muted { color: var(--muted); font-weight: 400; }
 .notice { padding: 12px; border-left: 4px solid var(--teal); background: #e1efef; }
