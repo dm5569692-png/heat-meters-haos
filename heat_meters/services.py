@@ -6,6 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from email.headerregistry import Address
 from email.message import EmailMessage
 from email.policy import SMTP
 
@@ -142,7 +143,7 @@ def send_csv(settings, attachment, is_test=False):
     now = datetime.now(MOSCOW)
     message = EmailMessage(policy=SMTP)
     message["Subject"] = ("Тест — " if is_test else "") + "Показания счётчиков тепла"
-    message["From"] = settings["sender"]
+    message["From"] = Address(display_name=settings["sender_name"], addr_spec=settings["sender"])
     message["To"] = ", ".join(settings["to"])
     if settings["cc"]:
         message["Cc"] = ", ".join(settings["cc"])

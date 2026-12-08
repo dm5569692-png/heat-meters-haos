@@ -22,7 +22,7 @@ COLUMNS = (
 )
 DEFAULTS = {
     "smtp_host": "", "smtp_port": 587, "smtp_security": "starttls",
-    "smtp_user": "", "smtp_password": "", "sender": "", "to": [], "cc": [],
+    "smtp_user": "", "smtp_password": "", "sender": "", "sender_name": "", "to": [], "cc": [],
     "mail_enabled": False, "mail_day": 1, "mail_time": "08:00",
     "external": False, "external_url": "", "admin_hash": "", "user_hash": "",
     "external_check_host": True, "external_require_https": True,

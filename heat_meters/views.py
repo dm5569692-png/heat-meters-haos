@@ -182,7 +182,9 @@ def settings(config, delivery, csrf, message=""):
                    config["smtp_security"])
     smtp += field("Логин", "smtp_user", config["smtp_user"])
     smtp += password_field("Пароль SMTP", "smtp_password", config["smtp_password"])
-    smtp += field("Отправитель", "sender", config["sender"], "email")
+    smtp += field("Адрес отправителя", "sender", config["sender"], "email")
+    smtp += field("Имя отправителя", "sender_name", config["sender_name"],
+                  attrs='maxlength="120" placeholder="Счётчики тепла"')
     for label, key in (("Получатели (To)", "to"), ("Копия (CC)", "cc")):
         smtp += (f'<label>{label}<textarea name="{key}" rows="2" placeholder="По адресу на строку">'
                  f'{e(chr(10).join(config[key]))}</textarea></label>')

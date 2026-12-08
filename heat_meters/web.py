@@ -419,6 +419,11 @@ class Handler(BaseHTTPRequestHandler):
             "mail_day": number(form.get("mail_day", ""), 1, 31, "Укажите день месяца от 1 до 31", "mail_day"),
             "external": external,
         }
+        if "sender_name" in form:
+            name = form["sender_name"].strip()
+            require(len(name) <= 120 and name.isprintable(),
+                    "Введите имя отправителя до 120 символов в одну строку", "sender_name")
+            changes["sender_name"] = name
         for key in ("external_check_host", "external_require_https"):
             if key in form:
                 require(form[key] in ("0", "1"), "Некорректное значение проверки внешнего доступа", key)

@@ -70,13 +70,17 @@ class CaptureSMTP(socketserver.StreamRequestHandler):
         self.wfile.write(value + b"\r\n")
 
     def handle(self):
+        envelope_sender = b""
         recipients = []
         self.send(b"220 localhost mock")
         while raw := self.rfile.readline():
             line = raw.rstrip(b"\r\n")
             command, _, value = line.partition(b" ")
             command = command.upper()
-            if command in {b"EHLO", b"HELO", b"MAIL"}:
+            if command in {b"EHLO", b"HELO"}:
+                self.send(b"250 OK")
+            elif command == b"MAIL":
+                envelope_sender = value
                 self.send(b"250 OK")
             elif command == b"RCPT":
                 recipients.append(value)
@@ -86,7 +90,7 @@ class CaptureSMTP(socketserver.StreamRequestHandler):
                 lines = []
                 while (line := self.rfile.readline()) not in {b".\r\n", b""}:
                     lines.append(line[1:] if line.startswith(b"..") else line)
-                self.server.received.append((recipients, b"".join(lines)))
+                self.server.received.append((envelope_sender, recipients, b"".join(lines)))
                 self.send(b"250 accepted")
             else:
                 self.send(b"500 unsupported")
@@ -470,6 +474,24 @@ class AppTests(unittest.TestCase):
         with serving(Server(("127.0.0.1", 0), State(self.store), "172.30.32.2")) as ingress:
             self.assertEqual(403, Browser(ingress).request("/settings", headers={"X-Forwarded-For": "172.30.32.2"})[0])
 
+    def test_sender_name_is_optional_and_stored_separately(self):
+        with serving(Server(("127.0.0.1", 0), State(self.store), "127.0.0.1")) as ingress:
+            browser = Browser(ingress)
+            code, page = browser.request("/settings")
+            self.assertEqual(200, code)
+            self.assertIn(b'name="sender_name"', page)
+            settings = {
+                "sender": "sender@example.com", "sender_name": "Счётчики тепла",
+                "smtp_security": "starttls", "smtp_port": "587", "mail_day": "1", "mail_time": "08:00",
+            }
+            self.assertEqual(303, browser.request("/save-settings", settings)[0])
+            self.assertEqual(("sender@example.com", "Счётчики тепла"),
+                             (self.store.settings()["sender"], self.store.settings()["sender_name"]))
+            self.assertEqual(400, browser.request("/save-settings", settings | {"sender_name": "Имя\nСтрока"})[0])
+            self.assertEqual("Счётчики тепла", self.store.settings()["sender_name"])
+            self.assertEqual(303, browser.request("/save-settings", settings | {"sender_name": ""})[0])
+            self.assertEqual("", self.store.settings()["sender_name"])
+
     def test_real_smtp_envelope_attachment_and_restart_deduplication(self):
         self.add_meter()
         server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), CaptureSMTP)
@@ -477,7 +499,8 @@ class AppTests(unittest.TestCase):
         with serving(server):
             settings = self.store.settings() | {
                 "smtp_host": "127.0.0.1", "smtp_port": server.server_address[1], "smtp_security": "none",
-                "sender": "sender@example.com", "to": ["to@example.com"], "cc": ["cc@example.com"],
+                "sender": "sender@example.com", "sender_name": "Счётчики тепла",
+                "to": ["to@example.com"], "cc": ["cc@example.com"],
                 "mail_enabled": True, "mail_day": 31, "mail_time": "08:00",
             }
             with self.store.open() as db:
@@ -489,13 +512,18 @@ class AppTests(unittest.TestCase):
             scheduler.tick(date)
             MailSchedule(Store(self.store.path)).tick(date)
             self.assertEqual(1, len(server.received))
-            recipients, data = server.received[0]
+            envelope, recipients, data = server.received[0]
+            self.assertEqual(b"FROM:<sender@example.com>", envelope[:5].upper() + envelope[5:])
             self.assertEqual([b"TO:<to@example.com>", b"TO:<cc@example.com>"], [r[:3].upper() + r[3:] for r in recipients])
             message = BytesParser(policy=policy.default).parsebytes(data)
+            self.assertEqual("Счётчики тепла", message["From"].addresses[0].display_name)
+            self.assertEqual("sender@example.com", message["From"].addresses[0].addr_spec)
             self.assertEqual("cc@example.com", message["Cc"])
             self.assertEqual(self.store.csv_bytes(), next(message.iter_attachments()).get_payload(decode=True))
             send_csv(settings, self.store.csv_bytes(), is_test=True)
             self.assertEqual(2, len(server.received))
+            test_message = BytesParser(policy=policy.default).parsebytes(server.received[1][2])
+            self.assertEqual("Счётчики тепла", test_message["From"].addresses[0].display_name)
 
 
 if __name__ == "__main__":
