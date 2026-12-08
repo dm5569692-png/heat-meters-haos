@@ -131,6 +131,10 @@ def natural_key(value):
                  for part in re.split(r"([0-9]+)", value))
 
 
+def valid_serial(serial):
+    return bool(re.fullmatch(r"[\w.-]{1,80}", serial))
+
+
 def passport_number(serial):
     return serial[:2] + "-" + serial[2:] if re.fullmatch(r"[0-9]{8}", serial) else serial
 

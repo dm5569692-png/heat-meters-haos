@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import views
 from services import MailError, MailSchedule, Poller, background, send_csv
-from store import Store, passport_number, password_hash, verify_password
+from store import Store, passport_number, password_hash, valid_serial, verify_password
 from umeter import PollError, UMeter
 
 ROOT = Path(__file__).resolve().parent
@@ -315,10 +315,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def save_meter(self, form):
         serial, apartment = (form.get(key, "").strip() for key in ("serial", "apartment"))
-        require(bool(re.fullmatch(r"[\w.-]{1,80}", serial)), "Введите серийный номер до 80 символов", "serial")
-        require(0 < len(apartment) <= 80 and apartment.isprintable(), "Введите номер квартиры до 80 символов")
-        active = int("active" in form)
         previous = form.get("previous", "")
+        require(valid_serial(serial), "Введите серийный номер до 80 символов", "serial")
+        require((bool(previous) or bool(apartment)) and len(apartment) <= 80 and apartment.isprintable(),
+                "Введите номер квартиры до 80 символов", "apartment")
+        active = int("active" in form)
         with self.store.open() as db:
             db.execute("BEGIN IMMEDIATE")
             duplicate = serial != previous and db.execute("SELECT 1 FROM meters WHERE serial=?", (serial,)).fetchone()

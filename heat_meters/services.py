@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.policy import SMTP
 
-from store import MOSCOW
+from store import MOSCOW, passport_number
 from umeter import UMeter
 
 LOG = logging.getLogger(__name__)
@@ -35,7 +35,9 @@ class Poller:
     def poll_due(self, force, refresh):
         with self.store.open() as db:
             active = {c["id"]: c for c in self.store.controllers(db) if c["active"]}
-            wanted = {r[0] for r in db.execute("SELECT serial FROM meters WHERE active=1")}
+            registry = db.execute("SELECT serial, active FROM meters").fetchall()
+            wanted = {row["serial"] for row in registry if row["active"]}
+            inactive = {row["serial"] for row in registry if not row["active"]}
         for key in set(self.deadlines) - set(active):
             self.deadlines.pop(key)
             self.known.pop(key, None)
@@ -47,7 +49,8 @@ class Poller:
                 self.known.pop(key, None)
             if force or saved_revision != controller["revision"] or now >= due:
                 previous = self.known[key].serials if key in self.known else ()
-                pending[key] = self.pool.submit(self.client(controller).scan, wanted, previous, refresh)
+                pending[key] = self.pool.submit(self.client(controller).scan, wanted, previous, refresh,
+                                                inactive=inactive)
         if not pending:
             return False
         fresh = {key: task.result() for key, task in pending.items()}
@@ -66,14 +69,24 @@ class Poller:
                 synced = None if observation.failure else datetime.now(timezone.utc).isoformat()
                 db.execute("UPDATE controllers SET status=?, last_sync=COALESCE(?, last_sync) WHERE id=?",
                            (observation.failure or "ОК", synced, key))
-            self.update_meters(db, current, fresh, wanted)
+            self.update_meters(db, current, fresh, wanted, inactive)
         return True
 
-    def update_meters(self, db, current, fresh, wanted):
+    def update_meters(self, db, current, fresh, wanted, inactive):
+        discovered = {
+            serial for observation in fresh.values() if not observation.failure for serial in observation.serials
+        } - wanted - inactive
+        wanted = wanted | discovered
         owners = {}
         for key, observation in self.known.items():
             for serial in observation.serials & wanted:
                 owners.setdefault(serial, []).append(key)
+        for serial in sorted(discovered):
+            candidates = owners[serial]
+            controller_id = candidates[0] if len(candidates) == 1 else None
+            db.execute(
+                "INSERT INTO meters(serial, apartment, active, controller_id, passport_number) VALUES(?, '', 1, ?, ?) "
+                "ON CONFLICT(serial) DO NOTHING", (serial, controller_id, passport_number(serial)))
         complete = all(key in self.known and not self.known[key].failure for key in current)
         for row in db.execute("SELECT serial, controller_id, measured FROM meters WHERE active=1").fetchall():
             serial = row["serial"]

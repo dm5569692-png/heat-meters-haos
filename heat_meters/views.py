@@ -99,7 +99,7 @@ def meter_form(csrf, row=None):
     inputs += field("Серийный номер счётчика", "serial", serial, attrs="required maxlength=80")
     inputs += field("Паспортный номер", "passport_number", row["passport_number"] if row else "",
                     attrs="readonly", hint="Заполняется по серийному номеру")
-    inputs += field("Номер квартиры", "apartment", apartment, attrs="required maxlength=80")
+    inputs += field("Номер квартиры", "apartment", apartment, attrs="maxlength=80" if row else "required maxlength=80")
     inputs += toggle("Активен", "active", active)
     return form("save-meter", csrf, inputs + button(), "fields", live=True)
 

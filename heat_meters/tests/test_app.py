@@ -246,6 +246,49 @@ class AppTests(unittest.TestCase):
             self.assertEqual(1, controller.refreshes)
             self.assertEqual("2026-12-08T10:09:24+00:00", self.store.meters()[0]["measured"])
 
+    def test_discovers_new_meter_and_preserves_assigned_apartment(self):
+        state = State(self.store, poller=self.poller())
+        with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
+            Server(("127.0.0.1", 0), state, "127.0.0.1")
+        ) as ingress:
+            self.add_controller(controller, "УС 1")
+            self.assertTrue(state.poller.tick())
+            meter, = self.store.meters()
+            self.assertEqual("25123456", meter["serial"])
+            self.assertEqual("25-123456", meter["passport_number"])
+            self.assertEqual("", meter["apartment"])
+            self.assertEqual(1, meter["active"])
+            self.assertEqual("УС 1", meter["controller"])
+            self.assertEqual("0.624634566", meter["value"])
+            self.assertEqual("ОК", meter["status"])
+
+            browser = Browser(ingress)
+            self.assertEqual(200, browser.request("/meters")[0])
+            fields = {"previous": meter["serial"], "serial": meter["serial"], "apartment": "", "active": "1"}
+            self.assertEqual(303, browser.request("/save-meter", fields)[0])
+            fields["apartment"] = "51"
+            self.assertEqual(303, browser.request("/save-meter", fields)[0])
+            self.assertTrue(state.poller.tick(force=True))
+            meter, = self.store.meters()
+            self.assertEqual("51", meter["apartment"])
+
+            fields.pop("active")
+            self.assertEqual(303, browser.request("/save-meter", fields)[0])
+            self.assertTrue(state.poller.tick(force=True))
+            meter, = self.store.meters()
+            self.assertEqual(("51", 0), (meter["apartment"], meter["active"]))
+
+    def test_discovers_only_one_meter_when_reported_by_two_controllers(self):
+        with serving(MockServer(("127.0.0.1", 0))) as first, serving(MockServer(("127.0.0.1", 0))) as second:
+            self.add_controller(first, "УС 1")
+            self.add_controller(second, "УС 2")
+            self.assertTrue(self.poller().tick())
+            meter, = self.store.meters()
+            self.assertEqual("", meter["apartment"])
+            self.assertIsNone(meter["controller"])
+            self.assertIsNone(meter["value"])
+            self.assertIn("УС 1, УС 2", meter["status"])
+
     def test_multiple_controllers_and_duplicate(self):
         self.add_meter()
         self.add_meter("00007", "25")

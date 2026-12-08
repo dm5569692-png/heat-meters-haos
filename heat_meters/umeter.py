@@ -9,6 +9,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from store import valid_serial
+
 
 class PollError(Exception):
     pass
@@ -117,13 +119,16 @@ class UMeter:
         if not isinstance(self.get("/rest/mlist").get("list"), list):
             raise PollError("В ответе отсутствует список счётчиков")
 
-    def scan(self, wanted, previous=None, refresh=False):
+    def scan(self, wanted, previous=None, refresh=False, *, inactive=None):
         try:
             self.connect()
             entries = self.list_entries()
         except PollError as exc:
             return Observation(set(previous or ()), failure=str(exc))
-        observed = self.observe(entries, wanted)
+        selected = wanted
+        if inactive is not None:
+            selected = {serial_text(entry.get("sn")) for entry in entries if isinstance(entry, dict)} - inactive
+        observed = self.observe(entries, selected)
         if refresh and observed.serials & wanted:
             self.refresh(entries, observed, wanted)
         return observed
@@ -168,7 +173,7 @@ class UMeter:
             if not isinstance(entry, dict):
                 continue
             serial = serial_text(entry.get("sn"))
-            if not serial:
+            if not valid_serial(serial):
                 continue
             if serial in result.serials and serial in wanted:
                 result.readings.pop(serial, None)
