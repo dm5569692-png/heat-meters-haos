@@ -108,9 +108,7 @@ def meters(records, search, order, admin, csrf):
     sort = select("Сортировка", "sort", (("apartment", "По квартире"), ("serial", "По серийному номеру")), order)
     query = field("Серийный номер", "q", search, "search", 'maxlength=80 placeholder="Поиск по номеру"')
     filters = f'<form class="filters" action="meters" method="get">{sort}{query}{button("Найти", "secondary")}</form>'
-    actions = ""
-    if admin:
-        actions = form("refresh-meters", csrf, button("Обновить данные"), "refresh", live=True)
+    actions = form("refresh-meters", csrf, button("Обновить данные"), "refresh", live=True)
     actions += '<a class="button secondary" href="export.csv">Скачать CSV</a>'
     data = []
     for row in records:

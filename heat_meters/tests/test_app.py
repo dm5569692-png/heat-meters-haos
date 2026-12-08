@@ -198,11 +198,13 @@ class AppTests(unittest.TestCase):
             self.assertIn("Проверьте логин и пароль", result.failure)
             self.assertFalse(result.readings)
 
-    def test_manual_refresh_and_controller_diagnostic(self):
+    def test_user_manual_refresh_and_controller_diagnostic(self):
         self.add_meter()
         state = State(self.store, poller=self.poller())
         json_headers = {"Accept": "application/json"}
         with serving(MockServer(("127.0.0.1", 0))) as controller, serving(
+            Server(("127.0.0.1", 0), state)
+        ) as external, serving(
             Server(("127.0.0.1", 0), state, "127.0.0.1")
         ) as ingress:
             controller.password = "fixture"
@@ -218,9 +220,25 @@ class AppTests(unittest.TestCase):
             self.assertIn("Авторизация прошла", json.loads(data)["message"])
             self.assertEqual(0, controller.refreshes)
             self.assertEqual(422, browser.request("/check-controller", values | {"password": "bad"}, json_headers)[0])
-            self.assertEqual(202, browser.request("/refresh-meters", {}, json_headers)[0])
+            self.assertEqual(200, browser.request("/settings")[0])
+            self.assertEqual(303, browser.request("/save-settings", {
+                "external": "1", "external_url": f"http://127.0.0.1:{external.server_port}",
+                "admin_password": "admin-fixture", "user_password": "user-fixture",
+                "smtp_security": "starttls", "smtp_port": "587", "mail_day": "1", "mail_time": "08:00",
+            })[0])
+            user = Browser(external)
+            self.assertEqual(401, user.request("/refresh-status", headers=json_headers)[0])
+            self.assertEqual(200, user.request("/login")[0])
+            self.assertEqual(403, user.request("/refresh-meters", {}, json_headers)[0])
+            self.assertEqual(303, user.request("/login", {"login": "user", "password": "user-fixture"})[0])
+            code, page = user.request("/meters")
+            self.assertEqual(200, code)
+            self.assertIn(b'action="refresh-meters"', page)
+            self.assertNotIn(b'action="save-meter"', page)
+            self.assertEqual(202, user.request("/refresh-meters", {}, json_headers)[0])
             for _ in range(40):
-                _, data = browser.request("/refresh-status", headers=json_headers)
+                code, data = user.request("/refresh-status", headers=json_headers)
+                self.assertEqual(200, code)
                 if json.loads(data)["state"] != "running":
                     break
                 time.sleep(.025)
@@ -293,7 +311,6 @@ class AppTests(unittest.TestCase):
             self.assertNotIn(b"00002", page)
             self.assertNotIn(b"save-meter", page)
             self.assertEqual(403, user.request("/settings")[0])
-            self.assertEqual(403, user.request("/refresh-meters", {}, {"Accept": "application/json"})[0])
             self.assertEqual(403, user.request("/controllers")[0])
             self.assertEqual(403, user.request("/save-meter", {"serial": "88", "apartment": "1"})[0])
             code, export = user.request("/export.csv?q=00001")

@@ -237,8 +237,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200, self.store.csv_bytes(), "text/csv; charset=utf-8",
                                 {"Content-Disposition": 'attachment; filename="heat-meters.csv"'})
         if route == "refresh-status":
-            if self.role != "admin":
-                return self.error(403, "Это действие доступно администратору")
             return self.json_response(200, self.state.refresh_status)
         if route in {"controllers", "settings"}:
             if self.role != "admin":
@@ -257,11 +255,11 @@ class Handler(BaseHTTPRequestHandler):
             self.store.logout(self.session)
             self.set_cookie(SESSION, "", 0)
             return self.redirect("login")
-        if self.role != "admin":
-            return self.error(403, "Это действие доступно администратору")
-        if route == "refresh-meters":
+        if route == "refresh-meters" and self.role in {"admin", "user"}:
             self.state.start_refresh()
             return self.json_response(202, self.state.refresh_status) if self.json_mode else self.redirect("meters")
+        if self.role != "admin":
+            return self.error(403, "Это действие доступно администратору")
         if route == "check-controller":
             try:
                 return self.json_response(200, {"message": self.check_controller(form)})
